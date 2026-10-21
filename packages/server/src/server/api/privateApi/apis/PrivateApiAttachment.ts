@@ -30,6 +30,12 @@ export class PrivateApiAttachment extends PrivateApiAction {
     }): Promise<TransactionResult> {
         const action = "send-attachment";
         this.throwForNoMissingFields(action, [chatGuid, filePath]);
+        // Multipart fields arrive as strings. The Messages helper requires an
+        // NSNumber for unsignedIntValue and treats any non-null target as a reply.
+        const replyPartIndex = Number(partIndex);
+        if (!Number.isSafeInteger(replyPartIndex) || replyPartIndex < 0) {
+            throw new Error("Attachment reply part index must be a non-negative integer");
+        }
         const request = new TransactionPromise(TransactionType.ATTACHMENT);
         return this.sendApiMessage(
             action,
@@ -40,8 +46,8 @@ export class PrivateApiAttachment extends PrivateApiAction {
                 attributedBody,
                 subject,
                 effectId,
-                selectedMessageGuid,
-                partIndex
+                selectedMessageGuid: selectedMessageGuid || null,
+                partIndex: replyPartIndex
             },
             request
         );

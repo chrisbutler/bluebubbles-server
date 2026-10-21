@@ -34,24 +34,19 @@ export class AttachmentRouter {
         const forceDownload = isTruthyBool((force as string) ?? "true");
 
         // Fetch the info for the attachment by GUID
-        const attachment = await Server().iMessageRepo.getAttachment(guid);
-        if (!attachment) {
-            const papiEnabled = Server().repo.getConfig("enable_private_api") as boolean;
-            if (!forceDownload || !papiEnabled) {
-                throw new NotFound({ error: "Attachment does not exist!" });
-            }
+        let attachment = await Server().iMessageRepo.getAttachment(guid);
+        if (!attachment) throw new NotFound({ error: "Attachment does not exist!" });
 
-            // Try to force download the attachment
-            try {
-                await AttachmentInterface.forceDownload(attachment);
-            } catch (ex) {
-                Server().log(`Failed for force download attachment (GUID: ${attachment.guid}): ${String(ex)}`);
-            }
+        let aPath = attachment.filePath ? FileSystem.getRealPath(attachment.filePath) : null;
+        // Messages can sync the attachment record before downloading its bytes.
+        // Hydrate an existing record whose file is missing, then use its new path.
+        if ((!aPath || !fs.existsSync(aPath)) && forceDownload && Server().repo.getConfig("enable_private_api")) {
+            attachment = await AttachmentInterface.forceDownload(attachment);
+            aPath = attachment.filePath ? FileSystem.getRealPath(attachment.filePath) : null;
         }
 
-        let aPath = FileSystem.getRealPath(attachment.filePath);
         let mimeType = attachment.getMimeType();
-        if (!fs.existsSync(aPath)) throw new ServerError({ error: "Attachment does not exist in disk!" });
+        if (!aPath || !fs.existsSync(aPath)) throw new ServerError({ error: "Attachment does not exist in disk!" });
 
         const g = attachment.guid;
         const og = attachment.originalGuid ?? "N/A";
