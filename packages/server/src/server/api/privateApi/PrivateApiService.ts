@@ -263,7 +263,9 @@ export class PrivateApiService extends Loggable {
                     const idx = this.transactionManager.findIndex(data.transactionId);
                     if (idx >= 0) {
                         if (isNotEmpty(data?.error ?? "")) {
-                            this.transactionManager.promises[idx].reject(data.error);
+                            // Keep the native reason: the exception name alone hides composition failures.
+                            const detail = data.reason ? `${data.error}: ${data.reason}` : data.error;
+                            this.transactionManager.promises[idx].reject(new Error(detail));
                         } else {
                             const result = this.readTransactionData(data);
                             this.transactionManager.promises[idx].resolve(data.identifier, result);
