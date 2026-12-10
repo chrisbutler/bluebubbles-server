@@ -84,15 +84,13 @@ export class Success extends HTTPResponse {
 
 export class FileStream extends HTTPResponse {
     constructor(ctx: RouterContext, path: string, mimeType = "application/octet-stream") {
-        const src = fs.createReadStream(path);
-        ctx.response.set("Content-Type", mimeType as string);
-
         // Set the content-length header so that clients can show download progress
         const stats = fs.statSync(path);
+        ctx.attachment(path);
+        ctx.response.set("Content-Type", mimeType);
         ctx.response.set("Content-Length", stats.size.toString());
-        ctx.response.set("Content-Disposition", `attachment; filename="${path.split("/").pop()}"`);
 
-        super(ctx, 200, src, "file");
+        super(ctx, 200, fs.createReadStream(path), "file");
     }
 }
 

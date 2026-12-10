@@ -59,6 +59,7 @@ export class MessageValidator {
         "where.*.args": "present",
         sort: "string|in:ASC,DESC",
         after: "numeric|min:0",
+        afterRowId: "integer|min:0",
         before: "numeric|min:1",
         chatGuid: "string",
         offset: "numeric|min:0",

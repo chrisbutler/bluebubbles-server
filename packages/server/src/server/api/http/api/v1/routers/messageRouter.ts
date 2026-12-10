@@ -122,9 +122,18 @@ export class MessageRouter {
             where,
             sort,
             after,
+            afterRowId,
             before,
             convertAttachments
         } = ctx?.request?.body ?? {};
+
+        const rowId = afterRowId == null ? null : Number(afterRowId);
+        if (rowId !== null) {
+            if (!Number.isSafeInteger(rowId) || rowId < 0) {
+                throw new BadRequest({ error: "afterRowId must be a nonnegative safe integer" });
+            }
+            where = [...(where ?? []), { statement: "message.ROWID > :afterRowId", args: { afterRowId: rowId } }];
+        }
 
         // Pull out the filters
         withQuery = parseWithQuery(withQuery);
@@ -158,7 +167,7 @@ export class MessageRouter {
         // The Private API will return the GUIDs of the messages that match the search term.
         // We will remove the .text query and insert a GUID query.
         const privateApiEnabled = Server().repo.getConfig("enable_private_api") as boolean;
-        if (isMinVentura && privateApiEnabled && isNotEmpty(where)) {
+        if (rowId === null && isMinVentura && privateApiEnabled && isNotEmpty(where)) {
             // Sample statement: message.text LIKE :term COLLATE NOCASE
             // Find any where statement that has message.text <operator> <variable>
             const textQueries = where.filter((w: any) => w.statement.includes("message.text"));
@@ -210,7 +219,8 @@ export class MessageRouter {
                 withAttachments,
                 offset,
                 limit,
-                sort,
+                sort: sort ?? (rowId !== null ? "ASC" : undefined),
+                orderBy: rowId !== null ? "message.ROWID" : undefined,
                 before,
                 after,
                 where: where ?? []
@@ -232,7 +242,7 @@ export class MessageRouter {
         });
 
         // Build metadata to return
-        const metadata = { offset, limit, total: totalCount, count: data.length };
+        const metadata = { offset, limit, total: totalCount, count: data.length, ...(rowId !== null && { orderBy: "rowId" }) };
         return new Success(ctx, { data, message: "Successfully fetched messages!", metadata }).send();
     }
 

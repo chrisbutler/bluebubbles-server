@@ -3,6 +3,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { once } = require('node:events');
+const { tmpdir } = require('node:os');
 const ts = require('../packages/server/node_modules/typescript');
 
 function router(record, options = {}) {
@@ -54,4 +56,32 @@ test('force=false and disabled private API preserve download opt-outs', async ()
     await assert.rejects(r.call(options.privateApi === false ? undefined : 'false'), /Attachment does not exist in disk/);
     assert.equal(r.downloads(), 0);
   }
+});
+
+test('attachment responses stream Unicode filenames with a valid Content-Disposition header', async t => {
+  const Koa = require('koa');
+  const { parse } = require('content-disposition');
+  const filename = path.resolve(__dirname, '../packages/server/src/server/api/http/api/v1/responses/success.ts');
+  const js = ts.transpileModule(fs.readFileSync(filename, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText;
+  const mod = { exports: {} };
+  vm.runInThisContext(`(function(require,module,exports){${js}\n})`, { filename })(
+    name => name === './types' ? {} : require(name), mod, mod.exports
+  );
+  const name = 'Screenshot "today" at 10.22.11\u202fAM.png';
+  const directory = fs.mkdtempSync(path.join(tmpdir(), 'bb-filename-'));
+  const file = path.join(directory, name);
+  const bytes = Buffer.from('image payload');
+  fs.writeFileSync(file, bytes);
+  t.after(() => fs.rmSync(directory, { recursive: true }));
+  const app = new Koa();
+  app.use(ctx => new mod.exports.FileStream(ctx, file, 'image/png').send());
+  const server = app.listen(0, '127.0.0.1');
+  t.after(() => server.close());
+  await once(server, 'listening');
+
+  const response = await fetch(`http://127.0.0.1:${server.address().port}/`);
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('content-type'), 'image/png');
+  assert.equal(parse(response.headers.get('content-disposition')).parameters.filename, name);
+  assert.deepEqual(Buffer.from(await response.arrayBuffer()), bytes);
 });
